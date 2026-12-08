@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Stub Bitwarden CLI for test/vault.test.sh. State and call log live in $STUB_STATE_DIR.
+echo "bw $*" >> "${STUB_STATE_DIR}/log"
+case "$1" in
+    status) echo "{\"serverUrl\":null,\"status\":\"$(cat "${STUB_STATE_DIR}/state")\"}" ;;
+    unlock)
+        read -r password
+        if [ "${password}" != "stub master password" ]; then
+            echo "Invalid master password." >&2
+            exit 1
+        fi
+        echo unlocked > "${STUB_STATE_DIR}/state"
+        printf 'STUB_SESSION'
+        ;;
+    lock) echo locked > "${STUB_STATE_DIR}/state" ;;
+esac

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Stub fnox for test/vault.test.sh. Like the real one on a locked vault, it runs the command
+# without the secrets when the session is not the right one, and still exits 0.
+echo "fnox $* [session: ${BW_SESSION:-none}]" >> "${STUB_STATE_DIR}/log"
+
+value_of() {
+    [ "${BW_SESSION:-}" = "STUB_SESSION" ] && [ -f "${STUB_STATE_DIR}/values/$1" ] && cat "${STUB_STATE_DIR}/values/$1"
+}
+
+case "$1" in
+    get) value_of "$2" || exit 1 ;;
+    exec)
+        shift
+        only=()
+        while [ "$1" != "--" ]; do
+            if [ "$1" = "--only" ]; then
+                only+=("$2")
+                shift
+            fi
+            shift
+        done
+        shift
+        for name in "${only[@]}"; do
+            if value="$(value_of "${name}")"; then
+                export "${name}=${value}"
+            fi
+        done
+        exec "$@"
+        ;;
+esac
