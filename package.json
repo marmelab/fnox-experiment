@@ -1,0 +1,7 @@
+{
+  "name": "fnox-experiment",
+  "private": true,
+  "type": "module",
+  "description": "Pretext project for a blog post about local secrets with fnox and Bitwarden",
+  "engines": { "node": ">=22" }
+}
