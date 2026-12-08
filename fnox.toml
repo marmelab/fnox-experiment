@@ -1,0 +1,9 @@
+#:schema https://fnox.jdx.dev/schema.json
+# Names only: each value is the name of a Bitwarden Login item whose password field holds the secret.
+# Items carry a project prefix so they do not collide with other projects in a team vault.
+
+[providers.bitwarden]
+type = "bitwarden"
+
+[secrets]
+PARTNER_API_TOKEN = { provider = "bitwarden", value = "MYAPP_DEV_PARTNER_API_TOKEN" }
