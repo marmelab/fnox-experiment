@@ -7,10 +7,32 @@ value_of() {
     [ "${BW_SESSION:-}" = "STUB_SESSION" ] && [ -f "${STUB_STATE_DIR}/values/$1" ] && cat "${STUB_STATE_DIR}/values/$1"
 }
 
+# Global flags, as `--no-daemon`, come before the subcommand.
+while [ "${1:-}" != "${1#--}" ]; do shift; done
+
 case "$1" in
+    proxy)
+        # proxy run [FLAGS] -- COMMAND: like the real one, the command gets the proxy address, a
+        # certificate and a placeholder for each rule's secret, and no session key.
+        shift 2
+        while [ "$1" != "--" ]; do shift; done
+        shift
+        [ "${BW_SESSION:-}" = "STUB_SESSION" ] || { echo "Bitwarden is locked" >&2; exit 1; }
+        # A slow start, long enough for a test to press Ctrl-C.
+        [ -z "${STUB_FNOX_DELAY:-}" ] || sleep "${STUB_FNOX_DELAY}"
+        # The real fnox stops on the SIGHUP of a closing terminal: the tests check its session.
+        # Under setsid, fnox leads a session of its own: its session id is its own pid.
+        echo "session $(ps -o sid= -p $$ | tr -d ' ') pid $$" > "${STUB_STATE_DIR}/proxy-session"
+        export HTTPS_PROXY="http://fnox:stub-proxy-password@127.0.0.1:9" SSL_CERT_FILE="${STUB_STATE_DIR}/ca.pem"
+        # The rule's secret is DEMO_ECHO_TOKEN, its placeholder goes in PARTNER_API_TOKEN (`env`).
+        export PARTNER_API_TOKEN="FNOX_PLACEHOLDER_PARTNER_API_TOKEN"
+        unset BW_SESSION
+        exec "$@"
+        ;;
     get) value_of "$2" || exit 1 ;;
     exec)
         shift
+        [ -z "${STUB_FNOX_DELAY:-}" ] || sleep "${STUB_FNOX_DELAY}"
         only=()
         while [ "$1" != "--" ]; do
             if [ "$1" = "--only" ]; then

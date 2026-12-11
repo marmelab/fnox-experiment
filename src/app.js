@@ -18,13 +18,19 @@ createServer(async (req, res) => {
         if (!token) {
             return send(res, 503, { error: 'PARTNER_API_TOKEN is not set' });
         }
+        const headers = { authorization: `Bearer ${token}` };
+        // The kind of log line an agent adds while it debugs a failing call. It prints the token.
+        if (process.env.DEBUG_HTTP) {
+            console.log('GET', `${PARTNER_API_URL}/catalog`, headers);
+        }
         try {
-            const response = await fetch(`${PARTNER_API_URL}/catalog`, {
-                headers: { authorization: `Bearer ${token}` },
-            });
+            const response = await fetch(`${PARTNER_API_URL}/catalog`, { headers });
             return send(res, response.status, await response.json());
         } catch {
-            return send(res, 502, { error: 'partner API unreachable, run `make partner-api`' });
+            const hint = process.env.HTTPS_PROXY
+                ? 'the fnox proxy is not running any more: `make start-proxy`, then restart the app'
+                : 'run `make partner-api`';
+            return send(res, 502, { error: `partner API unreachable, ${hint}` });
         }
     }
     return send(res, 404, { error: 'not found' });

@@ -7,3 +7,23 @@ type = "bitwarden"
 
 [secrets]
 PARTNER_API_TOKEN = { provider = "bitwarden", value = "MYAPP_DEV_PARTNER_API_TOKEN" }
+
+# Step 4, the proxy. It only speaks HTTPS to public hosts, so behind it the partner is played by a
+# public echo service (see the Makefile). That service must never see a real token: the proxy holds
+# a demo secret, whose Bitwarden item holds a fake value, and never reads PARTNER_API_TOKEN.
+# Only step 4 needs it, so a missing item is not worth a warning.
+DEMO_ECHO_TOKEN = { provider = "bitwarden", value = "MYAPP_DEV_DEMO_ECHO_TOKEN", if_missing = "ignore" }
+
+# `make start-proxy` keeps DEMO_ECHO_TOKEN in a fnox proxy, and `make start` gives the app a
+# placeholder for it in PARTNER_API_TOKEN. The proxy puts the value back in the Authorization header
+# of the requests that match the rule, and nowhere else.
+[proxy]
+egress = "strict" # a host without a rule is refused
+
+[[proxy.rules]]
+secret = "DEMO_ECHO_TOKEN"
+env = "PARTNER_API_TOKEN" # the variable that holds the placeholder
+domain = "httpbin.org"
+header = "authorization"
+methods = ["GET"]
+paths = ["/anything/catalog"]

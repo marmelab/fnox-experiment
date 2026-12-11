@@ -5,7 +5,7 @@ case "$1" in
     status) echo "{\"serverUrl\":null,\"status\":\"$(cat "${STUB_STATE_DIR}/state")\"}" ;;
     unlock)
         read -r password
-        if [ "${password}" != "stub master password" ]; then
+        if [ "${password}" != "${STUB_PASSWORD:-stub master password}" ]; then
             echo "Invalid master password." >&2
             exit 1
         fi
