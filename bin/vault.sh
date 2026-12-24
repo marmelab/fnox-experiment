@@ -29,6 +29,7 @@ PATH="${TOOLS_DIR}:${PATH}"
 if [ -d "${ROOT}/var/demo-vault" ] && [ -z "${VAULT_TOOLS_DIR:-}" ]; then
     PATH="${ROOT}/var/demo-vault/bin:${PATH}"
     export STUB_STATE_DIR="${ROOT}/var/demo-vault" STUB_PASSWORD="demo"
+    DEMO_VAULT=1
     echo "(demo vault: no Bitwarden, the master password is demo)" >&2
 fi
 export PATH
@@ -111,11 +112,35 @@ on_vault_interrupt() {
     exit 130
 }
 
+# Outside demo mode, the next prompt unlocks the developer's real vault: say it loud before.
+warn_real_vault() {
+    [ -z "${DEMO_VAULT:-}" ] || return 0
+    local red=$'\e[1;41;97m' yellow=$'\e[1;33m' reset=$'\e[0m'
+    [ -t 2 ] || { red=''; yellow=''; reset=''; }
+    {
+        echo
+        echo "${red}                                                                            ${reset}"
+        echo "${red}   WARNING: THIS UNLOCKS YOUR REAL BITWARDEN VAULT                          ${reset}"
+        echo "${red}                                                                            ${reset}"
+        echo
+        echo "The demo vault is off, so the next prompt asks for your real master password,"
+        echo "and the whole vault of your account stays open while fnox reads from it."
+        echo
+        echo "${yellow}To try the demo without your vault:${reset} press Ctrl-C, then run"
+        echo
+        echo "    make demo-vault      (a fake vault, the master password is: demo)"
+        echo
+        echo "and run this command again. Back to Bitwarden later with: make demo-vault-off"
+        echo
+    } >&2
+}
+
 # with_vault COMMAND...: asks for the master password, runs COMMAND with the session, locks again,
 # Ctrl-C included.
 with_vault() {
     local session status=0
     trap on_vault_interrupt INT TERM HUP
+    warn_real_vault
     echo "Bitwarden master password, only if you ran this command yourself (the vault is locked again right after):" >&2
     if ! session="$(bw unlock --raw)" || [ -z "${session}" ]; then
         trap - INT TERM HUP
