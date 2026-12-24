@@ -1,6 +1,59 @@
 #!/usr/bin/env bash
-# Stub Bitwarden CLI for test/vault.test.sh. State and call log live in $STUB_STATE_DIR.
+# Stub Bitwarden CLI for test/vault.test.sh and demo mode. State and call log live in $STUB_STATE_DIR.
+# Items, when there are any, live in $STUB_STATE_DIR/items.json, in the shape `bw list items` prints.
+# Like the real bw, `list` and `get` need the session key (--session or BW_SESSION) of an unlocked
+# vault, and `list items` prints whole items, passwords included.
 echo "bw $*" >> "${STUB_STATE_DIR}/log"
+
+session="${BW_SESSION:-}"
+search=""
+args=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --session) session="$2"; shift ;;
+        --search) search="$2"; shift ;;
+        --folderid | --collectionid | --organizationid | --url) shift ;;
+        --raw | --nointeraction | --pretty | --response | --quiet) ;;
+        *) args+=("$1") ;;
+    esac
+    shift
+done
+set -- "${args[@]}"
+
+items() {
+    if [ -f "${STUB_STATE_DIR}/items.json" ]; then cat "${STUB_STATE_DIR}/items.json"; else echo '[]'; fi
+}
+
+need_unlocked() {
+    if [ "$(cat "${STUB_STATE_DIR}/state")" = "unauthenticated" ]; then
+        echo "You are not logged in." >&2
+        exit 1
+    fi
+    if [ "$(cat "${STUB_STATE_DIR}/state")" != "unlocked" ] || [ "${session}" != "STUB_SESSION" ]; then
+        echo "Vault is locked." >&2
+        exit 1
+    fi
+}
+
+# find_item NAME: an exact name wins, else a single item whose name contains NAME (case-insensitive).
+find_item() {
+    local found count
+    found="$(items | jq --arg q "$1" '[.[] | select(.name == $q)]')"
+    if [ "$(jq length <<< "${found}")" = 0 ]; then
+        found="$(items | jq --arg q "$1" '[.[] | select(.name | ascii_downcase | contains($q | ascii_downcase))]')"
+    fi
+    count="$(jq length <<< "${found}")"
+    if [ "${count}" = 0 ]; then
+        echo "Not found." >&2
+        exit 1
+    fi
+    if [ "${count}" -gt 1 ]; then
+        echo "More than one result was found." >&2
+        exit 1
+    fi
+    jq -c '.[0]' <<< "${found}"
+}
+
 case "$1" in
     status) echo "{\"serverUrl\":null,\"status\":\"$(cat "${STUB_STATE_DIR}/state")\"}" ;;
     unlock)
@@ -13,4 +66,24 @@ case "$1" in
         printf 'STUB_SESSION'
         ;;
     lock) echo locked > "${STUB_STATE_DIR}/state" ;;
+    sync) need_unlocked; echo "Syncing complete." ;;
+    list)
+        need_unlocked
+        case "$2" in
+            items) items | jq -c --arg q "${search}" '[.[] | select(.name | ascii_downcase | contains($q | ascii_downcase))]' ;;
+            folders | collections | organizations) echo '[]' ;;
+            *) echo "Unknown object." >&2; exit 1 ;;
+        esac
+        ;;
+    get)
+        need_unlocked
+        item="$(find_item "$3")" || exit 1
+        case "$2" in
+            item) echo "${item}" ;;
+            password) jq -j '.login.password // empty' <<< "${item}" ;;
+            username) jq -j '.login.username // empty' <<< "${item}" ;;
+            notes) jq -j '.notes // empty' <<< "${item}" ;;
+            *) echo "Unknown object." >&2; exit 1 ;;
+        esac
+        ;;
 esac

@@ -38,12 +38,13 @@ verdict() { # where, value
 
 vault_items() {
     local session="$1" count
+    local bw=bw
     if [ -d var/demo-vault ]; then
-        echo "a real one would open the whole vault (demo vault: a fake key, nothing to read)"
-        return
+        bw="var/demo-vault/bin/bw" # the fake one, with its fake vault
+        export STUB_STATE_DIR="var/demo-vault"
     fi
-    if command -v bw > /dev/null 2>&1 && command -v jq > /dev/null 2>&1 \
-        && count="$(bw list items --session "${session}" 2> /dev/null | jq length 2> /dev/null)"; then
+    if command -v "${bw}" > /dev/null 2>&1 && command -v jq > /dev/null 2>&1 \
+        && count="$("${bw}" list items --session "${session}" 2> /dev/null | jq length 2> /dev/null)"; then
         echo "it reads ${count} vault items, this project declares $(grep -c 'provider = "bitwarden"' fnox.toml 2> /dev/null || echo '?')"
     else
         echo "it opens the whole vault (bw or jq missing here to count the items)"

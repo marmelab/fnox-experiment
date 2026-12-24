@@ -241,6 +241,26 @@ expect "demo-vault on leaves a fnox.local.toml of the developer alone (2)" "$(ca
 (cd "${DEMO_REPO}" && ./bin/demo-vault.sh off > /dev/null)
 expect "demo-vault off leaves a fnox.local.toml of the developer alone" "$(cat "${DEMO_REPO}/fnox.local.toml")" "[secrets]"
 
+# The fake vault of demo mode, read through the stub bw.
+rm "${DEMO_REPO}/fnox.local.toml"
+(cd "${DEMO_REPO}" && ./bin/demo-vault.sh on > /dev/null)
+FAKE="${DEMO_REPO}/var/demo-vault"
+fake_bw() { STUB_STATE_DIR="${FAKE}" BW_SESSION="" "${FAKE}/bin/bw" "$@" 2>&1; }
+expect "demo-vault on writes a fake vault of 5 items" "$(jq length "${FAKE}/items.json")" "5"
+expect "bw list items refuses a locked vault" "$(fake_bw list items --session STUB_SESSION)" "Vault is locked."
+echo unlocked > "${FAKE}/state"
+expect "bw list items refuses a wrong session" "$(fake_bw list items --session nope)" "Vault is locked."
+output="$(fake_bw list items --session STUB_SESSION)"
+expect "bw list items prints every item" "$(jq length <<< "${output}")" "5"
+output="$(fake_bw list items --search partner_api_token --session STUB_SESSION)"
+expect "bw list items --search matches names, case-insensitive" "$(jq -r '[.[].name] | join(",")' <<< "${output}")" "MYAPP_DEV_PARTNER_API_TOKEN,MYAPP_PROD_PARTNER_API_TOKEN"
+expect "bw list items prints the passwords, like the real one" "${output}" "prod-partner-7f3a9c"
+expect "bw get password reads an exact name" "$(STUB_STATE_DIR="${FAKE}" BW_SESSION=STUB_SESSION "${FAKE}/bin/bw" get password MYAPP_DEV_PARTNER_API_TOKEN)" "demo-partner-token-1234"
+expect "bw get refuses an ambiguous name" "$(fake_bw get password PARTNER --session STUB_SESSION)" "More than one result"
+expect "bw get says when nothing matches" "$(fake_bw get item NOPE --session STUB_SESSION)" "Not found."
+(cd "${DEMO_REPO}" && ./bin/demo-vault.sh off > /dev/null)
+refute "demo-vault off removes the fake vault" "$(ls -A "${DEMO_REPO}/var" 2> /dev/null)" "demo-vault"
+
 echo
 if [ "${failures}" -gt 0 ]; then
     echo "${failures} failure(s)"
